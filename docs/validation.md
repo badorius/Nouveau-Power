@@ -15,7 +15,7 @@ The project brief records successful **manual reclocking** through `/sys/kernel/
 
 The highest tested state scored about 334% higher than the lowest. The benchmarks were obtained through manual Nouveau reclocking before Nouveau Power was implemented.
 
-## Recorded hardware results
+## Discovery and dry-run results
 
 | Check | Result on the reference machine |
 | --- | --- |
@@ -25,7 +25,34 @@ The highest tested state scored about 334% higher than the lowest. The benchmark
 | Privileged status | AC power, active state unknown, AC and DC selections unreported, 405 MHz core, 680 MHz memory and 51 °C. |
 | Privileged dry run | Validated `0e` against the reference GPU’s PCI-addressed debugfs table. |
 
-These privileged results came from manual tests before the security review. During the review the CLI again detected the GPU and read hwmon, but debugfs remained inaccessible in the review session. The hardened debugfs open and application write paths have been tested with fixtures. A live write through Nouveau Power remains unverified.
+## Live validation with Nouveau Power
+
+On the same reference system, Nouveau Power successfully requested `0e` from the initial boot configuration and then lowered the GPU to `07`. The application’s status output matched the raw Nouveau debugfs interface.
+
+| Parameter | Initial boot | P-State `0e` | P-State `07` |
+| --- | --- | --- | --- |
+| Active P-State | Unknown | `0e` | `07` |
+| GPU core | 405 MHz | 925 MHz | 405 MHz |
+| Memory | 680 MHz | 4000 MHz | 837 MHz |
+| GPU temperature | 55 °C | 62 °C | 64 °C |
+| AC selection | Unreported | `0e` | `07` |
+| DC selection | Unreported | `0e` | `07` |
+
+The temperature values are instantaneous measurements. Sustained thermal stability remains untested. The measured `07` memory clock was 837 MHz, while the advertised value was 838 MHz. Selecting `07` did not restore the initial 680 MHz boot memory clock or the initial unreported AC and DC selections.
+
+The supplied filtered kernel log included:
+
+```text
+Direct firmware load for nouveau/nve7_fuc084 failed with error -2
+Direct firmware load for nouveau/nve7_fuc084d failed with error -2
+msvld: init failed, -19
+```
+
+These messages appear related to video decoding firmware initialization. The supplied filtered log showed no reclocking-related errors, GPU faults or timeouts.
+
+## Wheel validation
+
+The v0.1.0 wheel was built with setuptools in an isolated environment and installed into a separate clean environment. The archive contained only the CLI modules, distribution metadata and the GPL-3.0 license. With the checkout off the import path, the installed CLI displayed help and version 0.1.0, discovered the reference GPU and reported 57 °C through hwmon. The session’s existing permissions denied access to debugfs. This installed-wheel check used read-only commands.
 
 ## Interpreting the boot state
 
@@ -58,6 +85,6 @@ Run this procedure only after explicitly authorizing a hardware change. Reclocki
 
 The CLI reads the PCI device’s sysfs `driver` link and `class` attribute. For numbered debugfs it also reads the device’s primary `drm/cardN` entry and verifies the matching DRM `name` file. The PCI-addressed directory takes precedence. The debugfs root, device directory and leaf are opened without following symbolic links at those components. The opened descriptors pin the target for the operation. [Numbered DRM device identity](https://github.com/torvalds/linux/blob/v6.1/drivers/gpu/drm/drm_debugfs.c#L48)
 
-`list`, `status` and dry-run open `pstate` read-only. `status` also reads sysfs `hwmon/hwmon*/name`, `temp*_input` and optional `temp*_label`. The isolated writer requests a read/write descriptor, validates a fresh table and sends one hexadecimal request through the same descriptor. An error or short write fails the command without a fallback write. Device removal or driver state changes can still cause kernel errors or affect readback. A successful request alone establishes kernel acceptance. Use `status` for driver-reported state.
+`list`, `status` and dry-run open `pstate` read-only. `status` also reads sysfs `hwmon/hwmon*/name`, `temp*_input` and optional `temp*_label`. The isolated writer requests a read/write descriptor, validates a fresh table and sends one hexadecimal request through the same descriptor. An unqualified Nouveau request currently sets both the AC and DC selections. An error or short write fails the command without a fallback write. Device removal or driver state changes can still cause kernel errors or affect readback. A successful request alone establishes kernel acceptance. Use `status` for driver-reported state.
 
 Debugfs is an unstable kernel interface. The available attributes and behavior depend on the driver and hardware. Unsupported tables or inaccessible interfaces produce errors. The CLI exits with 0 for success, 1 for an operational error and 2 for invalid usage. Status can display a temperature with exit code 1 when the P-State table is inaccessible.
