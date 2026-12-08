@@ -12,8 +12,12 @@ license = "GPL-3.0-only"
 license-files = ["LICENSE"]
 classifiers = ["Operating System :: POSIX :: Linux"]
 
+[project.optional-dependencies]
+applet = ["PyGObject"]
+
 [project.scripts]
 nouveau-power = "nouveau_power.cli:main"
+nouveau-power-applet = "nouveau_power.applet:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

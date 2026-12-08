@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Nouveau Power
+Comment=View Nouveau GPU performance status
+Exec=nouveau-power-applet
+Icon=nouveau-power
+Terminal=false
+Categories=System;Monitor;

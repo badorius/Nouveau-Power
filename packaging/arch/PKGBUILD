@@ -1,7 +1,7 @@
 # Local validation package. Append the source checksum with makepkg -g.
 pkgname=nouveau-power-status
 pkgver=0.1.0
-pkgrel=2
+pkgrel=3
 pkgdesc='Nouveau Power CLI and experimental read-only D-Bus service'
 arch=('any')
 url='https://github.com/badorius/Nouveau-Power'
@@ -24,4 +24,6 @@ package() {
   install -Dm644 packaging/dbus/io.github.badorius.NouveauPower.service "$pkgdir/usr/share/dbus-1/system-services/io.github.badorius.NouveauPower.service"
   install -Dm644 packaging/dbus/io.github.badorius.NouveauPower.conf "$pkgdir/usr/share/dbus-1/system.d/io.github.badorius.NouveauPower.conf"
   install -Dm644 packaging/polkit/io.github.badorius.nouveaupower.policy "$pkgdir/usr/share/polkit-1/actions/io.github.badorius.nouveaupower.policy"
+  install -Dm644 packaging/applet/io.github.badorius.NouveauPower.Applet.desktop "$pkgdir/usr/share/applications/io.github.badorius.NouveauPower.Applet.desktop"
+  install -Dm644 packaging/applet/nouveau-power.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/nouveau-power.svg"
 }

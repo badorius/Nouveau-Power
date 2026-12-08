@@ -1,6 +1,6 @@
 # Read-only desktop authorization review
 
-## Owner-approved policy (0.1.0-2)
+## Owner-approved policy (0.1.0-2 and 0.1.0-3)
 
 The owner has approved Polkit as the authority for read-only `GetSnapshot()`. A caller must use an authenticated unique system-bus name, receive an explicit noninteractive Polkit grant for the installed read action and still own the same connection at collection. This deliberately includes an SSH-origin user-manager caller when Polkit grants access. The existing `no/no/yes` defaults and administrator overrides remain unchanged. The service no longer asks for ProcessFD or direct logind session attribution. Future writes will use a separate action with explicit administrative authorization, validation and readback after independent review.
 
@@ -56,8 +56,10 @@ ssh -t -o StrictHostKeyChecking=yes -o UserKnownHostsFile=/tmp/nouveau-auth-revi
 
 From an actual local text-console login run the first command. For an inactive graphical session, schedule the first command with a short `sleep` before switching to another session and capture output to a temporary file. For a separate local user, make a reviewed copy of the diagnostic accessible to that user, then have them run it from their own session. For GNOME's app grid use the temporary user desktop-entry procedure in the [installation runbook](service-installation-0.2.md#launch-and-policy-matrix), with the first command's interpreter and probe path in the entry. Record each launch mechanism separately. None of these diagnostics changes GPU state.
 
-The table above records the release-1 evidence that informed the decision. Applet implementation remains gated on an eligible installed release-2 snapshot and successful read-only hardware validation.
+The table above records the release-1 evidence that informed the decision. Those checks subsequently passed during the installed release-2 repeat below.
 
 ### Release-2 installed repeat
 
 The owner repeated the same-UID SSH probes against release 2. Direct SSH kept its remote TTY session and received a Polkit denial and AccessDenied. The SSH-origin user-manager client lacked direct attribution, received a Polkit grant, and returned the real snapshot. GNOME Terminal, Gio desktop entry and local user-manager clients also returned the snapshot after noninteractive grants. These outcomes match the approved read policy. See the [release-2 installed acceptance record](service-installation-0.2.md#release-2-installed-acceptance).
+
+The installed release-3 applet uses the same read policy. The owner confirmed prompt-free Refresh in GNOME. [Applet acceptance](applet-0.2.md#owner-confirmed-gnome-acceptance)

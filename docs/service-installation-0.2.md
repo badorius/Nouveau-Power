@@ -1,6 +1,6 @@
 # Nouveau Power read-only service · Arch installation review
 
-This runbook prepares an owner-approved test installation. The files are staged in the repository. No system package, policy, unit or service has been installed or activated during this review.
+This record covers the security review and installed Arch trials of the read-only status service. The initial findings describe release 1. Release 2 replaced the direct-origin gate with the owner-approved Polkit-only read policy, which release 3 retains.
 
 ## Security findings
 
@@ -18,7 +18,7 @@ In the release-1 trial, the direct-origin gate excluded callers that have no pro
 
 ## Dependencies and trusted paths
 
-The reference host has `python` 3.14.10, `python-gobject` 3.58.1, `glib2` 2.90.2, `dbus` 1.16.4 with `dbus-broker` 37, `polkit` 128, `systemd` 262.2, `pacman` and `base-devel`. The current broker supplies `ProcessFD`. Release 2 no longer requires that credential or calls the libsystemd session API. The reference environment is missing package-build dependencies `python-build`, `python-installer` and `python-setuptools` (project minimum setuptools 77). The CLI's runtime dependencies are unchanged.
+The reference host has `python` 3.14.10, `python-gobject` 3.58.1, `glib2` 2.90.2, `dbus` 1.16.4 with `dbus-broker` 37, `polkit` 128, `systemd` 262.2, `pacman` and `base-devel`. The current broker supplies `ProcessFD`. Release 2 no longer requires that credential or calls the libsystemd session API. Before the first local build, the reference environment lacked `python-build`, `python-installer` and `python-setuptools` (project minimum setuptools 77). The CLI's runtime dependencies are unchanged.
 
 | Item | Trusted Arch path and permissions |
 | --- | --- |
@@ -44,47 +44,17 @@ Use package-managed directories, normally mode 0755, and verify any site-specifi
 | `RestrictAddressFamilies=AF_UNIX` | Gio communicates with the local system broker and receives process FDs on that socket. No network access is needed. |
 | `Type=dbus`, exact `BusName`, no install target or restart loop | systemd considers activation complete only when the name is acquired. The activation descriptor's standalone fallback fails. A 30-second idle timer releases the process. Kernel I/O may stall, so the unit has a bounded stop timeout. |
 
-## Owner-approved installation procedure
+## Installation history
 
-Prefer a local `makepkg` package. Pacman owns every installed file and provides a single transaction for removal. A custom copying script makes ownership, upgrades and rollback harder to audit. The recipe is local only and must be reviewed together with the source. It installs the CLI and optional service as one **test package**. Check for an existing system package or unmanaged files at the destination before installation. If pacman reports a conflict, stop and inspect it rather than overwriting files.
+The project began with the standalone 0.1.0 CLI and wheel. The owner installed the Arch package build dependencies with `sudo pacman -S --needed python-build python-installer python-setuptools`. The experimental package then progressed through these local revisions:
 
-**After explicit owner approval**, run from an administrator shell to install only the approved build tools and their required dependencies using the existing package databases:
+| Revision | Result |
+| --- | --- |
+| `0.1.0-1` | Initial read-only privileged service with a Polkit grant and a separate direct graphical origin gate. The installed trial verified activation and idle exit and exposed launch-path eligibility problems. |
+| `0.1.0-2` | Owner-approved Polkit-only read authorization, with an authenticated unique sender and connection recheck. Successful installed reads and shutdown were validated. The service milestone is recorded in commit `71ed1b5`. |
+| `0.1.0-3` | The owner installed `nouveau-power-status-0.1.0-3-any.pkg.tar.zst` through pacman. It adds the read-only applet to the existing service and CLI. The initial missing-watcher warning was resolved by installing and enabling AppIndicator. [GNOME acceptance and package ownership evidence](applet-0.2.md#owner-confirmed-gnome-acceptance) |
 
-```sh
-pacman -S --needed python-build python-installer python-setuptools
-```
-
-If the existing databases or mirror contents are stale, stop and review the transaction separately. Do not refresh databases in isolation or proceed with a partial upgrade.
-
-As a regular user in the reviewed checkout, build from an explicit source allowlist. The tar digest protects against a different archive being substituted after review. Building does not install the package or start the service.
-
-```sh
-stage=$(mktemp -d)
-mkdir "$stage/nouveau-power-source"
-cp README.md LICENSE pyproject.toml "$stage/nouveau-power-source/"
-mkdir -p "$stage/nouveau-power-source/src/nouveau_power"
-install -m644 src/nouveau_power/*.py "$stage/nouveau-power-source/src/nouveau_power/"
-cp -R packaging "$stage/nouveau-power-source/"
-tar -C "$stage" -czf "$stage/nouveau-power-source.tar.gz" nouveau-power-source
-cp packaging/arch/PKGBUILD "$stage/PKGBUILD"
-cd "$stage"
-makepkg -g >> PKGBUILD
-makepkg
-makepkg --packagelist
-pacman -Qlp "$(makepkg --packagelist)"
-```
-
-Record the exact absolute package path from `makepkg --packagelist` and review the manifest. Then use an administrator shell to install that reviewed file and reload unit metadata and bus policy. Polkit picks up the packaged action through its normal action directory. Do not start or enable the unit manually.
-
-```sh
-pacman -U /absolute/path/to/nouveau-power-status-0.1.0-1-any.pkg.tar.zst
-systemctl daemon-reload
-busctl --system call org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus ReloadConfig
-pkaction --action-id io.github.badorius.nouveaupower.read-status --verbose
-pacman -Qkk nouveau-power-status
-namei -l /usr/lib/nouveau-power/status-service.py /usr/bin/python3 /usr/lib/python3.14/site-packages/nouveau_power/privileged_service.py
-systemctl cat nouveau-power-status.service
-```
+Follow the [canonical installation guide](installation.md) for a fresh build, package inspection, installation and rollback. This document retains the service security review and historical validation.
 
 ## Manual validation after installation
 
@@ -102,10 +72,9 @@ busctl --system call "$name" "$object" "$iface" GetSnapshot
 systemctl show "$unit" -p ActiveState -p MainPID -p CapabilityBoundingSet -p NoNewPrivileges
 busctl --system status "$name"
 busctl --system introspect "$name" "$object" "$iface"
-busctl --system call "$name" "$object" "$iface" SetPState ss 0000:01:00.0 07
 ```
 
-Expect inactive and `b false` before the first snapshot. An eligible caller should receive a snapshot without a prompt, followed by an active unit and bus name ownership. The undefined method probe must fail at the bus policy or dispatcher. There is no operational write method. Use the reference address in this negative example only. If initial discovery returns AccessDenied, first record which launch path was used and inspect its session rather than relaxing policy.
+Expect inactive and `b false` before the first snapshot. An eligible caller should receive a snapshot without a prompt, followed by an active unit and bus name ownership. Introspection should show `GetSnapshot` as the sole project method. If initial discovery returns AccessDenied, first record which launch path was used and inspect its session rather than relaxing policy.
 
 Run `nouveau-power status --gpu 0000:01:00.0` as the ordinary user for temperature and unprivileged discovery. In an already authorized administrator shell, use the reviewed system binaries for read-only comparison:
 
@@ -168,19 +137,9 @@ For an inactive-session probe with variables defined as above, arm `(sleep 20; b
 
 Use `systemctl status nouveau-power-status.service`, `journalctl -b -u nouveau-power-status.service`, `pkaction --action-id io.github.badorius.nouveaupower.read-status --verbose`, and `systemd-analyze verify /usr/lib/systemd/system/nouveau-power-status.service` to diagnose startup and policy. An unavailable authority, explicit denial, challenge or vanished connection must fail closed in release 2. `unavailable` device rows call for inspecting the existing debugfs mount, the unit namespace and kernel policy. Keep permissions and the capability set intact. Transport Busy indicates an already admitted request.
 
-To remove the test installation, close any snapshot clients, then use an administrator shell:
+For package removal and any required metadata reload, use the [canonical uninstallation procedure](installation.md#uninstallation). The package owns no persistent state or debugfs permission changes.
 
-```sh
-systemctl stop nouveau-power-status.service
-pacman -R nouveau-power-status
-systemctl daemon-reload
-busctl --system call org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus ReloadConfig
-busctl --system call org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus NameHasOwner s io.github.badorius.NouveauPower
-```
-
-Confirm the name is unowned and the unit, policy and launcher are absent. Remove any temporary user desktop entry and build workspace. The three build tooling packages may be removed separately only if they were added for this task and are unused. The package owns no persistent state or debugfs permission changes.
-
-## Verified in this review and outstanding
+## Initial review before installation
 
 The system bus returned a broker-provided `ProcessFD` on the reference machine. The inspection process still had no direct graphical session and the new eligibility check denied it. This validates the failure path, not terminal, desktop-entry, SSH or real installed activation. The private test broker and fixtures cover authorization, direct-session classifications, concurrency and no-write behavior. The Arch package build, effective unit sandbox and real active-local usability remain pending owner-approved validation. No reference-host service activation, real GPU write, system package installation or policy change was performed.
 
@@ -202,13 +161,7 @@ In release 1, capture the broker credentials, direct session result and Polkit d
 
 ### Built local package
 
-The reviewed archive is `nouveau-power-status-0.1.0-1-any.pkg.tar.zst`, 65,023 bytes, SHA-256 `915e4e19b4b340d5c7a11aa5d23cb2dedd605c233176736363fc917a6596f2af`. The archive contains the console script, Python modules and installer-generated bytecode, package metadata and GPL-3.0 license, the fixed launcher, systemd unit, D-Bus configuration and the read-only Polkit action. Inspection verified an explicit archive allowlist, root:root ownership, 0755 directories and CLI executable, 0644 launcher/modules/policy files, and no symlinks. The build is unsigned and local. After verifying the checksum, the administrator can install the reviewed archive with:
-
-```sh
-sudo pacman -U /tmp/nouveau-power-arch.FUjBr2/nouveau-power-status-0.1.0-1-any.pkg.tar.zst
-```
-
-Leave the service stopped before the initial activation check. Installed permissions, live hardware access and resource measurements are separate from archive inspection.
+The reviewed archive is `nouveau-power-status-0.1.0-1-any.pkg.tar.zst`, 65,023 bytes, SHA-256 `915e4e19b4b340d5c7a11aa5d23cb2dedd605c233176736363fc917a6596f2af`. The archive contains the console script, Python modules and installer-generated bytecode, package metadata and GPL-3.0 license, the fixed launcher, systemd unit, D-Bus configuration and the read-only Polkit action. Inspection verified an explicit archive allowlist, root:root ownership, 0755 directories and CLI executable, 0644 launcher/modules/policy files, and no symlinks. The build was unsigned and local. The owner installed the reviewed archive with pacman for the trial below.
 
 ## 0.2.0b.2 installed validation
 
@@ -236,7 +189,7 @@ The timed repeat started with the bus name unowned. The cold call took 183.6 ms 
 
 The idle service used one process and five threads, with 35,028 KiB RSS, 19,517,440 bytes cgroup memory initially, 19,746,816 bytes peak and 18,616,320 bytes after ten seconds. The cgroup reported zero CPU-time increase during that ten-second idle interval. PSS via `smaps_rollup` was inaccessible to the ordinary user. The name became unowned 30.10 seconds after the last timed request, and the original process disappeared. Reactivation took 178.2 ms and created a new process. Journal entries showed clean activation and deactivation. An earlier idle run overlapped the owner's terminal probe, which restarted the idle timer; the reported 30.10-second measurement is from the isolated repeat.
 
-The service denies the real GNOME Terminal and the tested GIO launch because their processes lack direct login-session attribution. This leaves real privileged snapshot reads, the raw debugfs comparison and confirmation that the capability-free sandbox can read debugfs blocked. Prove a desktop launch path with trustworthy direct attribution or review an authenticated session-delegation design before starting applet integration. Keep the current policy and capabilities until the owner approves any change. The package remains installed and the unit remains static. Removal is `sudo pacman -R nouveau-power-status` after closing clients and stopping the unit, followed by the reload and ownership checks above.
+The service denies the real GNOME Terminal and the tested GIO launch because their processes lack direct login-session attribution. This leaves real privileged snapshot reads, the raw debugfs comparison and confirmation that the capability-free sandbox can read debugfs blocked. Prove a desktop launch path with trustworthy direct attribution or review an authenticated session-delegation design before starting applet integration. Keep the current policy and capabilities until the owner approves any change. The package remains installed and the unit remains static. See the [canonical uninstallation procedure](installation.md#uninstallation) for removal.
 
 The [desktop authorization review](service-authorization-0.2.md) records the verified same-UID SSH distinction. Polkit denied the direct SSH caller and granted a caller launched from that SSH login through the per-user manager. The installed direct-origin gate denied the latter. The owner has explicitly approved this read-only expansion in release 2. Historical release-1 matrix entries still describe the gate that was installed at the time.
 
@@ -244,9 +197,7 @@ The [desktop authorization review](service-authorization-0.2.md) records the ver
 
 The inspected local archive is `nouveau-power-status-0.1.0-2-any.pkg.tar.zst`, 62,520 bytes, SHA-256 `4fcaa508570c8af984bf07e86e5535e9f0c905e94861a5c90516a04d99421ac9`. The archive contains the same installed paths as release 1. The service module and its compiled derivatives change; the unit, trusted launcher, bus policy, activation descriptor and Polkit action remain byte-for-byte unchanged. No runtime package dependencies changed.
 
-```sh
-sudo pacman -U /tmp/nouveau-power-arch-r2.HYSy8X/nouveau-power-status-0.1.0-2-any.pkg.tar.zst
-```
+The owner upgraded through pacman using the inspected release-2 archive.
 
 Leave the unit stopped for the first activation probe. The release-2 expectation for GNOME Terminal, Gio desktop entry and user-manager launch is a successful authorized snapshot if Polkit still grants access. Repeat both SSH paths. The original direct SSH probe was denied by Polkit and must remain denied if the authority's decision is unchanged. The user-manager client from the same SSH login was granted and should now receive a snapshot. A separate direct graphical session is no longer required. An explicit Polkit denial, challenge, error or vanished bus name still fails closed. Temperature is read locally through the CLI as before.
 
@@ -275,4 +226,4 @@ The separate lifecycle run measured a 184.9 ms cold successful request and an 8.
 
 The owner repeated both SSH paths while the same UID remained logged in to GNOME. The direct SSH client had a remote TTY session, was denied by Polkit without a challenge, and received AccessDenied. The process launched from that SSH login through the user manager had no direct session, received a Polkit grant without challenge, and returned the same snapshot in 9.0 ms (8.3 ms warm). This is the intended release-2 policy. A separate local account, inactive graphical login and app-grid launch were unavailable for this trial. The unauthorized direct SSH case and isolated authority-denial tests establish that denial still takes effect.
 
-The release-2 milestone acceptance checks passed on the reference system. The applet may proceed as a read-only client in 0.2.0c. Other desktop environments, GNOME tray rendering and future write authorization remain outside this validation.
+The release-2 milestone acceptance checks passed on the reference system. The applet may proceed as a read-only client in 0.2.0c. Release-3 GNOME tray rendering is documented in the [applet acceptance record](applet-0.2.md#owner-confirmed-gnome-acceptance). Other desktops and future write authorization are outside the service trial.

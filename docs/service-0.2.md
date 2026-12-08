@@ -20,18 +20,14 @@ The sole caller identity is the unique sender supplied by Gio on the authenticat
 
 Only one read is admitted at a time. Additional requests receive Busy and are neither queued nor sent to Polkit. Authorization is asynchronous with a three-second timeout. The code watches the caller's unique bus name, cancels an outstanding check if it disappears, and ignores late grants. A hardware read already started after authorization can finish but never goes to another connection. Hardware I/O runs on one worker, separate from the D-Bus loop. There is no polling, write fallback or automatic retry.
 
-The service exits after 30 seconds idle. The name is acquired without replacement or queuing. Closing the service bus stops the loop and the process releases its connection. Startup failures return nonzero with a log entry. The unit has a bounded stop timeout for a worker stuck in kernel I/O. Such an operation can outlast the client and is not guaranteed to be interruptible. The unit is proposed for activation only, with no install target or restart loop.
+The service exits after 30 seconds idle. The name is acquired without replacement or queuing. Closing the service bus stops the loop and the process releases its connection. Startup failures return nonzero with a log entry. The unit has a bounded stop timeout for a worker stuck in kernel I/O. Such an operation can outlast the client and is not guaranteed to be interruptible. The packaged unit is static and starts through system-bus activation.
 
-## Arch package and validation runbook
+## Installation and validation
 
-See the [installation security review and runbook](service-installation-0.2.md) for trusted paths, the planned local package build, effective authorization rules, and validation and removal commands. The 0.2.0b.1 changes do not install or activate the service on the reference machine.
-
-The [0.2.0b.2 pre-install baseline](service-installation-0.2.md#020b2-pre-install-baseline) records source validation and current host evidence. An installed snapshot and lifecycle measurements remain pending.
-
-The [installed 0.2.0b.2 trial](service-installation-0.2.md#020b2-installed-validation) confirmed activation with zero effective and bounding capabilities and clean idle exit. GNOME Terminal and the tested GIO desktop-entry launch received a Polkit grant but were denied by the direct graphical session gate. An eligible live snapshot, sandbox debugfs access and a supported desktop launch path remain unverified. Keep these as applet integration gates.
-
-The [desktop authorization review](service-authorization-0.2.md) records the verified same-UID SSH distinction. Polkit denied the direct SSH caller and granted a caller launched from that SSH login through the per-user manager. The installed direct-origin gate denied the latter. This read-only expansion is intentional and approved for release 2. See the [policy decision](service-authorization-0.2.md).
+The [canonical installation guide](installation.md#full-arch-installation) covers the experimental Arch package. The [service review](service-installation-0.2.md) records trusted paths, service hardening, the release-1 trial and the evidence for adopting the approved release-2 policy.
 
 The [release-2 installed trial](service-installation-0.2.md#release-2-installed-acceptance) verified successful snapshots from GNOME Terminal, a Gio-launched desktop entry and the local systemd user manager. The read-only snapshot agreed with the owner’s CLI and raw debugfs readings. The service had zero effective and bounding capabilities and exited cleanly after idle, with successful reactivation.
 
 The owner repeated the SSH probes with release 2. Direct SSH was denied by Polkit, while the same-UID SSH-origin user-manager process returned a snapshot after a grant. This matches the approved read policy. The installed reference-system acceptance checks close 0.2.0b.2 and clear the read-only applet phase.
+
+Release 3 uses the same service contract and policy. [Installed applet and service validation](applet-0.2.md#installed-reference-environment)

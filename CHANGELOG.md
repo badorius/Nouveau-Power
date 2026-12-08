@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased · 0.2.0c
+
+- Add an unprivileged StatusNotifierItem and DBusMenu applet for the on-demand read-only status service.
+- Show advertised P-States, active and configured states, actual clocks, power source and available hwmon temperature. Refresh on request and mark cached status stale after failures.
+- Package the applet, desktop entry and icon in local Arch package revision `0.1.0-3`. Document CLI-only and full installation, verification and removal.
+- Record owner-confirmed GNOME Shell 51.2 Wayland acceptance with Arch AppIndicator v66 and separate simulated-watcher tests.
+
 ## 0.1.0
 
 - Discover Nouveau PCI GPUs and their PCI-addressed or DRM-indexed debugfs interfaces.
