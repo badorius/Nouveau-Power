@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "nouveau-power"
+version = "0.1.0"
+description = "GPU power states. Simplified."
+readme = "README.md"
+requires-python = ">=3.10"
+license = "GPL-3.0-only"
+license-files = ["LICENSE"]
+classifiers = ["Operating System :: POSIX :: Linux"]
+
+[project.scripts]
+nouveau-power = "nouveau_power.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
