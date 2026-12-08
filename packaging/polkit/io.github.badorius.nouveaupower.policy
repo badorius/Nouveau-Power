@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD polkit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<policyconfig>
+  <vendor>Nouveau Power</vendor>
+  <vendor_url>https://github.com/badorius/Nouveau-Power</vendor_url>
+  <action id="io.github.badorius.nouveaupower.read-status">
+    <description>Read Nouveau GPU performance status</description>
+    <message>Authorization is required to read Nouveau GPU performance status</message>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+  </action>
+</policyconfig>

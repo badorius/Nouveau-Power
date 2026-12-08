@@ -1,0 +1,24 @@
+[Unit]
+Description=Nouveau Power read-only GPU status
+Wants=polkit.service
+After=polkit.service
+
+[Service]
+Type=dbus
+BusName=io.github.badorius.NouveauPower
+User=root
+ExecStart=/usr/bin/python3 -IBS /usr/lib/nouveau-power/status-service.py
+TimeoutStartSec=10s
+TimeoutStopSec=5s
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+ProtectHome=yes
+ProtectSystem=strict
+PrivateTmp=yes
+RestrictAddressFamilies=AF_UNIX
+ReadOnlyPaths=-/sys
+UnsetEnvironment=GI_TYPELIB_PATH GIO_EXTRA_MODULES GIO_MODULE_DIR LD_LIBRARY_PATH LD_PRELOAD
