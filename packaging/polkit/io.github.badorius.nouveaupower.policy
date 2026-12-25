@@ -13,4 +13,13 @@
       <allow_active>yes</allow_active>
     </defaults>
   </action>
+  <action id="io.github.badorius.nouveaupower.set-pstate">
+    <description>Change the Nouveau GPU P-State for AC and battery power</description>
+    <message>Administrator authentication is required to change the Nouveau GPU P-State for AC and battery power</message>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+  </action>
 </policyconfig>

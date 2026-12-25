@@ -1,6 +1,6 @@
 # Install Nouveau Power
 
-Choose the standalone CLI for direct inspection, or the local Arch package for the CLI, desktop applet and on-demand read-only status service. Start with the hardware checks below. The Arch recipe builds an experimental package from reviewed source. The upstream CLI wheel is version 0.1.0.
+Choose the standalone CLI for direct inspection, or the local Arch package for the CLI, desktop applet and on-demand system service. Start with the hardware checks below. The Arch recipe builds an experimental package from reviewed source. The upstream CLI wheel is version 0.1.0.
 
 ## Hardware prerequisites
 
@@ -48,13 +48,13 @@ git clone https://github.com/badorius/Nouveau-Power.git
 cd Nouveau-Power
 ```
 
-Use a reviewed revision containing the release-3 PKGBUILD, applet modules and desktop assets. If the branch you cloned predates the applet, obtain the reviewed applet checkout or patch from the maintainer before proceeding. Record its revision and any reviewed patch used to produce the checkout.
+Use a reviewed revision containing the PKGBUILD, applet modules and desktop assets. Commit `46f20da` builds the validated read-only package `0.1.0-3`. Package `0.1.0-5` adds P-State selection and a recursive read-only sysfs bind, and was [verified on the reference system](validation.md#live-validation-through-the-applet). Use the reviewed checkout to build it. It ships without writable device paths, so P-State changes stay disabled until you [enable them](#enable-p-state-changes). If the branch you cloned predates the applet, obtain the reviewed applet checkout or patch from the maintainer before proceeding. Record its revision and any reviewed patch used to produce the checkout.
 
 From the repository root, run the following in a Bourne-compatible shell. Each attempt creates a fresh build directory under `$HOME/nouveau-power-builds`. The source archive admits only the inputs needed by the package. Its generated checksum is checked by makepkg and identifies that local input.
 
 ```sh
 mkdir -p "$HOME/nouveau-power-builds"
-build_dir=$(mktemp -d "$HOME/nouveau-power-builds/release-3.XXXXXX")
+build_dir=$(mktemp -d "$HOME/nouveau-power-builds/build.XXXXXX")
 source_dir="$build_dir/nouveau-power-source"
 mkdir -p "$source_dir/src/nouveau_power"
 cp README.md LICENSE pyproject.toml "$source_dir/"
@@ -73,9 +73,9 @@ pacman -Qlp "$package"
 sha256sum "$package"
 ```
 
-Inspect the archive's package name and release and confirm it contains both launchers, the Python modules, service launcher and unit, system D-Bus activation descriptor and policy, Polkit action, desktop entry and icon. Retain the package path and digest with the material you reviewed. This digest identifies a build artifact. Local builds can produce different bytes with different tooling or timestamps.
+Inspect the archive's package name and release and confirm it contains both launchers, the Python modules, service launcher and unit, system D-Bus activation descriptor and policy, Polkit policy, desktop entry and icon. Retain the package path and digest with the material you reviewed. This digest identifies a build artifact. Local builds can produce different bytes with different tooling or timestamps.
 
-In the same shell, after inspection, install that exact file and verify the installed configuration.
+In the same shell, after inspection and owner approval, install that exact file. For an upgrade from release 3, quit the applet and wait for an inactive service with PID 0 first. Pacman replaces the service, policy and applet together. Verify the installed configuration before relaunching.
 
 ```sh
 sudo pacman -U "$package"
@@ -88,7 +88,31 @@ busctl --system --activatable list | grep -F io.github.badorius.NouveauPower
 pkaction --action-id io.github.badorius.nouveaupower.read-status --verbose
 ```
 
-Check for zero altered package files. The descriptor must point to `nouveau-power-status.service`, whose static unit uses `Type=dbus` and `BusName=io.github.badorius.NouveauPower`. The read action defaults are `no/no/yes` for any, inactive and active callers respectively. Leave the unit static for on-demand activation. If the installed files are correct but systemd or the broker still has stale metadata, see the activation diagnostics below.
+Check for zero altered package files. The descriptor must point to `nouveau-power-status.service`, whose static unit uses `Type=dbus` and `BusName=io.github.badorius.NouveauPower`. The read action defaults are `no/no/yes` for any, inactive and active callers respectively. Leave the unit static for on-demand activation. For release 4 or later also run `pkaction --action-id io.github.badorius.nouveaupower.set-pstate --verbose` and check `no/no/auth_admin`. Use the [automated sandbox validation](service-installation-0.2.md#automated-sandbox-validation) from an ordinary desktop terminal before considering any state selection. Standalone interactive authorization succeeded on the reference installation. Cancelling the prompt from the applet has not been tested. [Owner-confirmed results](service-installation-0.2.md#owner-confirmed-administrative-authorization) If the installed files are correct but systemd or the broker still has stale metadata, see the activation diagnostics below.
+
+## Enable P-State changes
+
+The packaged service is read-only. Selecting a P-State in the applet fails until an administrator allows the service to write the `pstate` file of a specific GPU. This command needs release 5 or later, a bound Nouveau GPU and mounted debugfs.
+
+```sh
+sudo /usr/lib/nouveau-power/pstate-access.py enable
+```
+
+With several Nouveau GPUs, add `--gpu PCI_ADDRESS` and repeat it for each GPU to enable. Running `enable` again replaces the previous selection. The command does the following:
+
+1. Checks that each GPU is bound to Nouveau, advertises P-States and has a debugfs directory named after its PCI address. It refuses numbered DRM directories because their numbers can be reassigned.
+2. Writes `/etc/systemd/system/nouveau-power-status.service.d/50-nouveau-pstate.conf` with one `ReadWritePaths=` entry per GPU. It refuses to replace or remove a file it did not create.
+3. Reloads systemd and stops the service, which starts again on the next request.
+
+It never changes a P-State. The setting survives reboots and package upgrades. Every change from the applet still asks for administrator authentication.
+
+Reclocking can cause graphical corruption or hang the GPU. Save your work before the first change. In the applet, choose a P-State, authenticate, reopen the menu and check that the state is marked active. A selection applies to both AC and battery power.
+
+Return to the read-only service at any time. This leaves the current P-State as it is.
+
+```sh
+sudo /usr/lib/nouveau-power/pstate-access.py disable
+```
 
 ## GNOME tray host
 
@@ -138,7 +162,7 @@ These setups are preliminary and still need real desktop acceptance. Check for t
 ## First launch and validation
 
 1. Run `nouveau-power-applet` as the ordinary desktop user. Locate its tray icon and open the menu using the panel's supported click.
-2. Check the GPU PCI address and available model name, advertised states, active P-State, actual GPU and memory clocks, temperature and power source. Values depend on what the driver and hwmon report. The applet is read-only and its P-State rows are informational.
+2. Check the GPU PCI address and available model name, advertised states, active P-State, actual GPU and memory clocks, temperature and power source. Values depend on what the driver and hwmon report. For this read-only check, inspect the state rows without selecting them. Release 3 renders them as informational.
 3. Choose **Refresh**. The menu should stay responsive. With an affirmative Polkit read decision it updates without an authentication prompt.
 4. Close the menu and wait at least 35 seconds without refreshing. Verify that the service is inactive and its main PID is zero while the applet stays in the tray. Refresh again to verify on-demand reactivation.
 5. Choose **Quit**. Confirm that the panel icon disappears and the session-bus name has no owner.
@@ -163,12 +187,15 @@ busctl --user call org.freedesktop.DBus /org/freedesktop/DBus \
 | Busy | The service admits one request at a time. Wait for the current request to finish and retry Refresh once. |
 | Missing temperature | Inspect `nouveau-power status` and the selected GPU's sysfs hwmon entries. A GPU can have debugfs state data without exposing a usable temperature sensor. |
 | Unknown active P-State | Inspect authorized CLI status. The driver can report clocks without an explicit active state. Clock readings alone cannot identify it. |
+| Authentication incomplete or cancelled | Check the graphical session agent. A challenge without an affirmative grant leaves the state unchanged. Use the independent Polkit check in the staged validation to diagnose prompts. |
+| `P-State changes are not enabled` | [Enable P-State changes](#enable-p-state-changes) for the GPU. If they are already enabled, compare the GPU address with `systemctl show nouveau-power-status.service -p ReadWritePaths`. |
+| Write result uncertain | Choose Refresh to recover the verified status before trying again. Check `journalctl -b -u nouveau-power-status.service` for the recorded write outcome. |
 | Stale snapshot | The applet retains its last verified data after a failed read. Check the on-demand unit and authority, then choose Refresh after resolving the cause. |
 | Package installation failure | Confirm the absolute archive path, digest and package metadata with `sha256sum` and `pacman -Qip`. Check file conflicts with `pacman -Qo PATH`. Resolve dependency or ownership issues before retrying. Avoid forced overwrites or partial upgrades. |
 
 ## Uninstallation
 
-Quit the applet, wait for the service to idle out, then remove the Arch package with `sudo pacman -R nouveau-power-status`. Pacman removes the CLI, applet entry point, icon and desktop entry, the privileged launcher and systemd unit, the system D-Bus activation descriptor and policy, and the Polkit action. Verify with `pacman -Q nouveau-power-status`, `busctl --system --activatable list` and `pkaction`. If manager metadata is stale, use the reload commands above. Review separately any administrator-created overrides.
+Quit the applet. If you enabled P-State changes, run `sudo /usr/lib/nouveau-power/pstate-access.py disable` first, because pacman does not remove that administrator configuration. Then remove the Arch package with `sudo pacman -R nouveau-power-status`. Pacman removes the CLI, applet entry point, icon and desktop entry, the privileged launcher and systemd unit, the system D-Bus activation descriptor and policy, and the Polkit policy. Verify with `pacman -Q nouveau-power-status`, `busctl --system --activatable list` and `pkaction`. If manager metadata is stale, use the reload commands above. Review separately any administrator-created overrides. To roll back release 4 or 5, quit the applet, disable P-State changes if enabled, wait for the unit to exit, then install the previously inspected release-3 archive with pacman and verify its integrity and registered read action.
 
 For CLI-only use, deactivate the virtual environment if active and delete the dedicated `.venv` directory after confirming its location. Local build directories can be removed separately.
 

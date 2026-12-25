@@ -1,12 +1,24 @@
-# Read-only tray applet · 0.2.0c
+# Tray applet · 0.2
 
-The applet is a separate unprivileged process. It exports KDE-compatible StatusNotifierItem and the host-rendered `com.canonical.dbusmenu` protocol on the session bus. It uses Gio and GLib through PyGObject, with no GTK, Qt, window, or automatic startup. The existing CLI has no new runtime requirements. The Arch validation package installs the applet, CLI, icon, desktop entry and read-only system service together.
+The applet is a separate unprivileged process. It exports KDE-compatible StatusNotifierItem and the host-rendered `com.canonical.dbusmenu` protocol on the session bus. It uses Gio and GLib through PyGObject, with no GTK, Qt, window, or automatic startup. The existing CLI has no new runtime requirements. The Arch validation package installs the applet, CLI, icon, desktop entry and system service together. The release-3 acceptance below covers the read-only applet.
 
 One initial request and manual Refresh retrieve status asynchronously from the Polkit-authorized system service. Hosts that send `AboutToShow` also request refresh. Overlapping and repeated requests within one second are coalesced or dropped. A failed refresh preserves the last verified snapshot with a stale marker. After a system-bus outage, use Refresh to reconnect; the applet does not continuously watch or reactivate the system service. There is no periodic hardware polling. A missing watcher is tolerated for ten seconds, after which the applet exits. It re-registers after watcher replacement within the grace period. A closed session bus ends the applet.
 
-Each GPU is labeled by PCI address, with a model name when the local Arch PCI database provides one. Multiple GPUs get submenus. Available states, active state, configured AC/DC selections and actual clocks are separate fields. P-State rows are disabled. The current snapshot API exposes advertised identifiers but no advertised clock ranges. Actual clocks are shown separately and never used to infer an active state. Temperatures come from unprivileged hwmon. The applet requests neither debugfs paths nor modifications. The service authorizes the actual authenticated bus caller with its existing read-only Polkit policy. [Service contract](service-0.2.md)
+Each GPU is labeled by PCI address, with a model name when the local Arch PCI database provides one. Multiple GPUs get submenus. Available states, active state, configured AC/DC selections and actual clocks are separate fields. Release 3 renders informational P-State rows. The current snapshot API exposes advertised identifiers but no advertised clock ranges. Actual clocks are shown separately and never used to infer an active state. Temperatures come from unprivileged hwmon. The applet uses the scoped service API and leaves debugfs access to the service. [Service contract](service-0.2.md)
 
 The panel renders a named hicolor icon or small ARGB fallback. A tooltip carries status where supported. The applet does not depend on a host-specific text label, window, or mouse binding. Left and right click behavior belongs to the host. Protocol checks use a simulated watcher. GNOME AppIndicator has passed manual panel acceptance. KDE, Waybar and XFCE remain real rendering test targets. [KDE SNI interface](https://github.com/KDE/kstatusnotifieritem/blob/master/src/org.kde.StatusNotifierItem.xml) · [DBusMenu wire contract](https://sources.debian.org/src/libdbusmenu-qt/0.9.3%2B16.04.20160218-2/src/com.canonical.dbusmenu.xml)
+
+## Manual P-State selection
+
+Release 4 renders the advertised P-States as radio items where supported by the tray host. It checks the observed active state and disables that choice. With an unknown active state, all eligible choices are unchecked. Each click carries its GPU address and P-State via the current menu item mapping. IDs for state rows are retired when action eligibility or the observed active state changes. Stale data disables state selection. Opening the menu can start a read. A choice made during that read is sent once the new snapshot arrives, provided the state can still be selected.
+
+The packaged service rejects writes until an administrator [enables P-State changes](installation.md#enable-p-state-changes). Before that, the applet shows the command to run.
+
+After a choice, the applet keeps the observed active mark while authorization and hardware I/O run asynchronously. It disables additional selections and Refresh until the request finishes. The session's native Polkit agent handles authentication. The pending request can outlast the open menu. Quit cancels the local call and exits, relinquishing the caller's bus connection. A kernel write already issued can still finish.
+
+The menu and tooltip report the result. Unavailable or uncertain readback keeps cached information visibly stale until a successful read. A valid readback replaces the selected GPU's row and reports whether the active state matches. Choosing a P-State sets both AC and DC, including when the present power source is AC. There is no automatic switch on battery.
+
+Changes from the installed release-5 applet were verified on the reference system. [Applet validation record](validation.md#live-validation-through-the-applet) Fixtures and a private broker cover the failure paths. The installed release-3 GNOME results below cover status and panel interaction. See the [staged validation procedure](service-installation-0.2.md#release-4-staged-manual-validation) for the approved order of manual checks.
 
 ## Owner-confirmed GNOME acceptance
 

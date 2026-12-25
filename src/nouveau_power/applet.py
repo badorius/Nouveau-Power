@@ -21,6 +21,27 @@ SERVICE = "io.github.badorius.NouveauPower"
 SERVICE_PATH = "/io/github/badorius/NouveauPower"
 SERVICE_INTERFACE = SERVICE + "1"
 SNAPSHOT = "(a(sas(sss)sa{su}s))"
+WRITE_REPLY = "(s" + SNAPSHOT[1:]
+WRITE_TIMEOUT_MS = 130_000
+WRITE_ERRORS = {
+    "AccessDenied": "Authorization denied",
+    "Cancelled": "Authentication cancelled",
+    "AuthenticationRequired": "Authentication incomplete. Check the session authentication agent.",
+    "AuthorityUnavailable": "Authorization authority unavailable",
+    "AuthorizationTimeout": "Authentication timed out",
+    "DeviceUnavailable": "The selected Nouveau GPU is unavailable",
+    "InvalidArgument": "Invalid GPU or P-State",
+    "InvalidState": "The GPU no longer advertises this P-State",
+    "Busy": "Status service busy",
+    "WriteReadOnly": "P-State changes are not enabled. Run: sudo /usr/lib/nouveau-power/pstate-access.py enable",
+    "WritePermissionDenied": "The kernel denied write access to the Nouveau control file",
+    "WriteBlocked": "The service cannot write to the Nouveau interface",
+    "WriteFailed": "P-State write failed or was incomplete",
+}
+SAFE_WRITE_ERRORS = {
+    "AccessDenied", "Cancelled", "AuthenticationRequired", "AuthorityUnavailable",
+    "AuthorizationTimeout", "Busy", "InvalidArgument", "WriteBlocked", "WriteReadOnly",
+}
 LAYOUT = "(ia{sv}av)"
 NO_HOST_MS = 10_000
 REFRESH_INTERVAL = 1.0
@@ -107,6 +128,10 @@ class Applet:
         self.local = {}
         self.verified = False
         self.error = "Loading GPU status…"
+        self.notice = ""
+        self.stale = False
+        self.write_target = None
+        self.queued = None
         self.last_request = float("-inf")
         self.request = None
         self.watcher = None
@@ -206,21 +231,47 @@ class Applet:
             callback(connection)
         Gio.bus_get(Gio.BusType.SYSTEM, token, ready, None)
 
-    def refresh(self):
+    def refresh(self, *, manual=False):
         now = time.monotonic()
         if self.closed or self.request is not None or now - self.last_request < REFRESH_INTERVAL:
             return
         self.last_request = now
+        if manual:
+            self.notice = ""
         self.request = Gio.Cancellable()
+        self.open_system(self.request, self._system_ready)
+
+    def _select(self, target):
+        if self.closed or self.write_target is not None or self.stale:
+            return
+        if self.request is not None:
+            # Opening the menu starts a read. Keep the choice until its snapshot arrives.
+            self.queued = target
+            return
+        self.request = Gio.Cancellable()
+        self.write_target = target
+        self.error = ""
+        self.notice = "P-State request pending · awaiting authorization and hardware"
+        self._render()
         self.open_system(self.request, self._system_ready)
 
     def _system_ready(self, connection):
         if self.closed:
             return
         if connection is None or connection.is_closed():
-            self._failed("Status service unavailable")
+            if self.write_target:
+                self._write_finished("Status service unavailable")
+            else:
+                self._failed("Status service unavailable")
             return
         connection.set_exit_on_close(False)
+        if self.write_target:
+            connection.call(
+                SERVICE, SERVICE_PATH, SERVICE_INTERFACE, "SetPState",
+                GLib.Variant("(ss)", self.write_target), GLib.VariantType.new(WRITE_REPLY),
+                Gio.DBusCallFlags.NONE, WRITE_TIMEOUT_MS, self.request, self._write_ready, None,
+            )
+            return
         connection.call(
             SERVICE, SERVICE_PATH, SERVICE_INTERFACE, "GetSnapshot", None,
             GLib.VariantType.new(SNAPSHOT), Gio.DBusCallFlags.NONE, 4500,
@@ -254,18 +305,66 @@ class Applet:
             self.local = self.read_local()
             self.error = ""
             self.verified = True
+            self.stale = False
             self._render()
+            target, self.queued = self.queued, None
+            if target in self.menu.targets.values():
+                self._select(target)
+
+    def _write_ready(self, connection, result, _data):
+        if self.closed:
+            return
+        address, state = self.write_target
+        try:
+            outcome, rows = connection.call_finish(result).unpack()
+            devices = validate_snapshot(rows)
+            if outcome == "unavailable" and not devices:
+                self._write_finished("Write accepted · active P-State unavailable", stale=True)
+                return
+            device = devices.get(address)
+            if len(devices) != 1 or device is None or device.result != "ok":
+                raise ValueError("Invalid write readback")
+            expected = "confirmed" if device.selection[0] == state else "unconfirmed"
+            if outcome != expected:
+                raise ValueError("Inconsistent write outcome")
+        except GLib.Error as error:
+            remote = Gio.DBusError.get_remote_error(error) or ""
+            prefix = SERVICE_INTERFACE + ".Error."
+            code = remote.removeprefix(prefix) if remote.startswith(prefix) else ""
+            message = WRITE_ERRORS.get(code, "Write result unavailable · use Refresh")
+            self._write_finished(message, stale=code not in SAFE_WRITE_ERRORS)
+        except (ValueError, TypeError):
+            self._write_finished("Invalid write readback · use Refresh", stale=True)
+        else:
+            self.devices.update(devices)
+            self.local = self.read_local()
+            message = (f"P-State {state} verified as active" if outcome == "confirmed"
+                       else "Write accepted · requested active P-State unconfirmed")
+            self._write_finished(message)
+
+    def _write_finished(self, message, *, stale=False):
+        self.request = None
+        self.write_target = None
+        self.stale = stale
+        self.error = message if stale else ""
+        self.notice = "" if stale else message
+        self._render()
 
     def _failed(self, message):
         self.request = None
+        self.queued = None
         self.error = message
+        self.notice = ""
+        self.stale = self.verified
         if not self.verified:
             self.local = self.read_local()
         self._render()
 
     def _tooltip(self):
+        if self.notice:
+            return self.notice
         if self.error:
-            return ("Stale snapshot · " if self.verified else "") + self.error
+            return ("Stale snapshot · " if self.stale else "") + self.error
         if not self.devices:
             return "No compatible Nouveau GPU"
         if len(self.devices) == 1:
@@ -274,7 +373,8 @@ class Applet:
         return f"{len(self.devices)} Nouveau GPUs"
 
     def _render(self):
-        if self.menu.update(self.devices, self.local, self.error, self.verified and bool(self.error)):
+        if self.menu.update(self.devices, self.local, self.error, self.stale, selectable=self.verified,
+                            pending=self.write_target is not None, notice=self.notice):
             if self.exports and not self.session.is_closed():
                 self.session.emit_signal(None, MENU_PATH, MENU, "LayoutUpdated",
                                          GLib.Variant("(ui)", (self.menu.revision, 0)))
@@ -298,7 +398,7 @@ class Applet:
 
     def _properties(self, item, names):
         props, _ = self.menu.items[item]
-        return {key: GLib.Variant("b" if isinstance(value, bool) else "s", value)
+        return {key: GLib.Variant("i" if key == "toggle-state" else "b" if isinstance(value, bool) else "s", value)
                 for key, value in props.items() if not names or key in names}
 
     def _layout(self, item, depth, names):
@@ -312,9 +412,11 @@ class Applet:
             return False
         action = self.menu.action(item, event)
         if action == "refresh":
-            self.refresh()
+            self.refresh(manual=True)
         elif action == "quit":
             GLib.idle_add(self.stop)
+        elif action is not None:
+            self._select(action)
         return True
 
     def _menu_call(self, connection, sender, path, interface, method, parameters, invocation):
@@ -380,7 +482,7 @@ class Applet:
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Run the read-only Nouveau Power tray applet.")
+    parser = argparse.ArgumentParser(description="Run the Nouveau Power tray applet.")
     parser.parse_args()
     if os.getuid() == 0 or os.geteuid() == 0:
         logging.error("Nouveau Power applet must run as an ordinary user")

@@ -50,6 +50,19 @@ msvld: init failed, -19
 
 These messages appear related to video decoding firmware initialization. The supplied filtered log showed no reclocking-related errors, GPU faults or timeouts.
 
+## Live validation through the applet
+
+On 2026-12-25 the owner made two transitions from the tray applet on the same reference system. The machine ran the installed Arch package `nouveau-power-status 0.1.0-5` with kernel `7.3.8-arch1-1`, systemd 263-1, polkit 128-2 and GNOME Shell 51.2 on Wayland. [P-State changes were enabled](installation.md#enable-p-state-changes) for `0000:01:00.0`. The GPU started in its boot configuration, with an unknown active state, 405 MHz core and 680 MHz memory on AC power.
+
+| Request | Authorization | Kernel write | Driver readback |
+| --- | --- | --- | --- |
+| `0f` | Granted | Accepted | Confirmed active |
+| `07`, 20 seconds later | Granted | Accepted | Confirmed active |
+
+The results come from the service journal. A read after the second transition reported active, AC and DC `07`, 405 MHz core, 837 MHz memory and 57 °C. The kernel log had no entries during the test. Pacman reported zero altered package files, and the service had an empty capability set, a read-only `/sys` bind and one writable path, the `pstate` file of this GPU.
+
+The clocks and temperature in `0f` were not recorded. Cancelling the authentication prompt from the applet, changes on battery power, and the sandbox validation script on release 5 have not been tested.
+
 ## Wheel validation
 
 The v0.1.0 wheel was built with setuptools in an isolated environment and installed into a separate clean environment. The archive contained only the CLI modules, distribution metadata and the GPL-3.0 license. With the checkout off the import path, the installed CLI displayed help and version 0.1.0, discovered the reference GPU and reported 57 °C through hwmon. The session’s existing permissions denied access to debugfs. This installed-wheel check used read-only commands.

@@ -40,7 +40,16 @@ The temperatures are instantaneous readings. Hardware compatibility has been ver
 
 ## Optional tray applet
 
-`nouveau-power-applet` is a read-only tray client for the optional D-Bus status service. It requires PyGObject with Gio/GLib and a session tray host that supports KDE StatusNotifierItem and DBusMenu. The dependency-free CLI remains usable on its own. The owner verified the applet on Arch Linux with GNOME Shell 51.2, Wayland and AppIndicator v66. See the [applet acceptance record](docs/applet-0.2.md#owner-confirmed-gnome-acceptance).
+`nouveau-power-applet` displays GPU status through the optional D-Bus service. It can also change the P-State after administrator authentication. Changes are disabled until an administrator [enables P-State changes](docs/installation.md#enable-p-state-changes) for a selected GPU. The owner [verified changes to `0f` and `07`](docs/validation.md#live-validation-through-the-applet) from the applet on the reference system. It requires PyGObject with Gio/GLib and a session tray host that supports KDE StatusNotifierItem and DBusMenu. The dependency-free CLI remains usable on its own. The owner verified the applet on Arch Linux with GNOME Shell 51.2, Wayland and AppIndicator v66. See the [applet acceptance record](docs/applet-0.2.md#owner-confirmed-gnome-acceptance).
+
+After [installing the Arch package](docs/installation.md#full-arch-installation), enable changes once and start the applet:
+
+```sh
+sudo /usr/lib/nouveau-power/pstate-access.py enable
+nouveau-power-applet
+```
+
+Choose a P-State from the tray menu, authenticate and reopen the menu to check that it is marked active. The selection applies to both AC and battery power. The applet does not start automatically at login. To make the applet read-only again, run the first command with `disable`.
 
 ## Tests
 

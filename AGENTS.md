@@ -19,3 +19,5 @@ Documentation is part of every milestone's acceptance criteria. Record:
 - Troubleshooting, uninstallation and rollback.
 
 Installation procedures must be reproducible from a clean environment. Document prerequisites and setup explicitly so readers can follow them without prior manual setup or machine-specific configuration.
+
+Provide reusable integration automation for complex system-level validation. Keep privileged operations narrowly scoped, test orchestration with fixtures, and document interrupted-run recovery.

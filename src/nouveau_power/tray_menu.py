@@ -50,21 +50,31 @@ class Menu:
         self.ids = {}
         self.items = {}
         self.next_id = 1
+        self.selection_context = None
+        self.targets = {}
 
-    def update(self, devices, local, error="", stale=False):
+    def update(self, devices, local, error="", stale=False, *, selectable=False, pending=False, notice=""):
         items = {}
         ids = {}
+        targets = {}
+        enabled = selectable and not (stale or pending)
+        context = (enabled, tuple(sorted(
+            (address, device.states, device.selection[0]) for address, device in devices.items()
+        )))
+        renew_states = context != self.selection_context
 
-        def add(key, label="", *, enabled=False, kind="standard", children=()):
+        def add(key, label="", *, enabled=False, kind="standard", children=(), checked=None):
             if key == "root":
                 item = 0
-            elif key in self.ids:
+            elif key in self.ids and not (renew_states and checked is not None):
                 item = self.ids[key]
             else:
                 item = self.next_id
                 self.next_id += 1
             ids[key] = item
             props = {"label": label, "enabled": enabled, "visible": True, "type": kind}
+            if checked is not None:
+                props.update({"toggle-type": "radio", "toggle-state": int(checked)})
             if children or key == "root":
                 props["children-display"] = "submenu"
             items[item] = (props, tuple(children))
@@ -73,6 +83,10 @@ class Menu:
         children = [add("title", "Nouveau Power")]
         if error:
             children.append(add("error", ("Stale snapshot · " if stale else "") + error))
+        if notice:
+            children.append(add("notice", notice))
+        if selectable and devices:
+            children.append(add("power-policy", "Selection applies to AC and battery power"))
         addresses = sorted(devices if stale else devices.keys() | local.keys())
         if not addresses:
             children.append(add("empty", "No compatible Nouveau GPU" if not error else "GPU status unavailable"))
@@ -84,10 +98,14 @@ class Menu:
             power = device.power if device else ""
             model, temperatures = local.get(address, ("", ()))
             rows = [add((address, "states"), "Available performance states")]
-            rows += [
-                add((address, "state", state), f"P-State {state}" + (" — Active" if state == active else ""))
-                for state in states
-            ]
+            for state in states:
+                current = state == active
+                can_select = enabled and device.result == "ok" and not current
+                item = add((address, "state", state), f"P-State {state}" + (" — Active" if current else ""),
+                           enabled=can_select, checked=current if selectable else None)
+                rows.append(item)
+                if can_select:
+                    targets[item] = address, state
             if not states:
                 rows.append(add((address, "missing"), "P-States unavailable"))
             if device and device.result != "ok":
@@ -116,10 +134,12 @@ class Menu:
 
         children.extend([
             add("separator", kind="separator"),
-            add("refresh", "Refresh", enabled=True),
+            add("refresh", "Refresh", enabled=not pending),
             add("quit", "Quit", enabled=True),
         ])
         add("root", enabled=True, children=children)
+        self.selection_context = context
+        self.targets = targets
         if items == self.items:
             return False
         self.ids, self.items = ids, items
@@ -129,6 +149,7 @@ class Menu:
     def action(self, item, event):
         if event == "clicked":
             for action in ("refresh", "quit"):
-                if item == self.ids[action]:
+                if item == self.ids[action] and self.items[item][0]["enabled"]:
                     return action
+            return self.targets.get(item)
         return None

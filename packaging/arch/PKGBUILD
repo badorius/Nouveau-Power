@@ -1,8 +1,8 @@
 # Local validation package. Append the source checksum with makepkg -g.
 pkgname=nouveau-power-status
 pkgver=0.1.0
-pkgrel=3
-pkgdesc='Nouveau Power CLI and experimental read-only D-Bus service'
+pkgrel=5
+pkgdesc='Nouveau Power CLI, applet and experimental D-Bus service'
 arch=('any')
 url='https://github.com/badorius/Nouveau-Power'
 license=('GPL-3.0-only')
@@ -20,6 +20,7 @@ package() {
   cd "$srcdir/nouveau-power-source"
   python -m installer --destdir="$pkgdir" dist/*.whl
   install -Dm644 packaging/systemd/status-service.py "$pkgdir/usr/lib/nouveau-power/status-service.py"
+  install -Dm755 packaging/systemd/pstate-access.py "$pkgdir/usr/lib/nouveau-power/pstate-access.py"
   install -Dm644 packaging/systemd/nouveau-power-status.service "$pkgdir/usr/lib/systemd/system/nouveau-power-status.service"
   install -Dm644 packaging/dbus/io.github.badorius.NouveauPower.service "$pkgdir/usr/share/dbus-1/system-services/io.github.badorius.NouveauPower.service"
   install -Dm644 packaging/dbus/io.github.badorius.NouveauPower.conf "$pkgdir/usr/share/dbus-1/system.d/io.github.badorius.NouveauPower.conf"

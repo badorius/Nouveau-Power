@@ -16,4 +16,4 @@ The applet will request Polkit authorization for operations exposed by a minimal
 
 Dynamic GPU load-based reclocking is outside the initial scope.
 
-The [0.2.0c read-only applet](docs/applet-0.2.md) passed owner-confirmed GNOME Wayland acceptance in phase 0.2.0c.1. Other desktop hosts remain interoperability test targets. See the [installation guide](docs/installation.md) for the local Arch build. Privileged P-State selection requires a separate design and security review.
+The [0.2.0c read-only applet](docs/applet-0.2.md) passed owner-confirmed GNOME Wayland acceptance and was published to main in commit `46f20da`. Other desktop hosts remain interoperability test targets. See the [installation guide](docs/installation.md) for the local Arch build. Manual P-State selection from the applet was [verified on the reference system](docs/validation.md#live-validation-through-the-applet) with release 5. Cancelling the authentication prompt from the applet and changes on battery power remain to be tested. [Manual validation plan](docs/service-installation-0.2.md#release-4-staged-manual-validation)

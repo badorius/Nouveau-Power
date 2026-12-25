@@ -1,5 +1,5 @@
 [Unit]
-Description=Nouveau Power read-only GPU status
+Description=Nouveau Power GPU status and P-State control
 Wants=polkit.service
 After=polkit.service
 
@@ -21,4 +21,5 @@ ProtectSystem=strict
 PrivateTmp=yes
 RestrictAddressFamilies=AF_UNIX
 ReadOnlyPaths=-/sys
+BindReadOnlyPaths=/sys
 UnsetEnvironment=GI_TYPELIB_PATH GIO_EXTRA_MODULES GIO_MODULE_DIR LD_LIBRARY_PATH LD_PRELOAD
